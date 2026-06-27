@@ -94,6 +94,7 @@ export interface QuizResultItem {
   correct_answer: string;
   explanation?: string;
   difficulty?: string;
+  concentration?: string;
   is_correct: boolean;
 }
 

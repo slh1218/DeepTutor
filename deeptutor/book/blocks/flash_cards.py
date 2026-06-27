@@ -1,13 +1,14 @@
 """Flash-cards block – LLM-generated study cards.
 
-Returns ``cards: [{front, back, hint}]`` ready for the frontend
-``FlashCardsBlock`` component.
+Returns ``cards: [{card_id, front, back, hint, concentration}]`` ready for
+the frontend ``FlashCardsBlock`` component.
 
 Prompts live in ``deeptutor/book/prompts/{en,zh}/flash_cards.yaml``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -59,11 +60,16 @@ class FlashCardsGenerator(BlockGenerator):
                 back = str(item.get("back") or "").strip()
                 if not front or not back:
                     continue
+                card_id = hashlib.sha1(
+                    f"{chapter_title}:{front}".encode("utf-8")
+                ).hexdigest()[:16]
                 cards.append(
                     {
+                        "card_id": card_id,
                         "front": front[:300],
                         "back": back[:600],
                         "hint": str(item.get("hint") or "").strip()[:200],
+                        "concentration": chapter_title,
                     }
                 )
         if not cards:

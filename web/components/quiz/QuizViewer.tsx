@@ -458,6 +458,7 @@ export default function QuizViewer({
             correct_answer: question.correct_answer,
             explanation: question.explanation ?? "",
             difficulty: question.difficulty ?? "",
+            concentration: question.concentration ?? "",
             is_correct: isAnswerCorrect(question, answer),
           },
         ];
@@ -505,6 +506,7 @@ export default function QuizViewer({
           correct_answer: question.correct_answer,
           explanation: question.explanation ?? "",
           difficulty: question.difficulty ?? "",
+          concentration: question.concentration ?? "",
           user_answer: getUserAnswer(question, answer),
           is_correct: isAnswerCorrect(question, answer),
         });

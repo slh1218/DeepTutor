@@ -134,6 +134,7 @@ export interface NotebookEntry {
   is_correct: boolean;
   bookmarked: boolean;
   followup_session_id: string;
+  concentration: string;
   created_at: number;
   updated_at: number;
   categories?: NotebookCategory[];
@@ -239,6 +240,7 @@ export async function upsertNotebookEntry(data: {
   difficulty?: string;
   user_answer?: string;
   is_correct?: boolean;
+  concentration?: string;
 }): Promise<NotebookEntry> {
   const response = await fetch(
     apiUrl("/api/v1/question-notebook/entries/upsert"),
@@ -250,6 +252,7 @@ export async function upsertNotebookEntry(data: {
         options: data.options || {},
         explanation: data.explanation || "",
         difficulty: data.difficulty || "",
+        concentration: data.concentration || "",
       }),
     },
   );

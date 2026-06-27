@@ -29,6 +29,7 @@ class QuizResultItem(BaseModel):
     correct_answer: str = ""
     explanation: str | None = ""
     difficulty: str | None = ""
+    concentration: str | None = ""
     is_correct: bool
 
     @field_validator("options", mode="before")
@@ -36,7 +37,7 @@ class QuizResultItem(BaseModel):
     def _coerce_options(cls, v):
         return v if isinstance(v, dict) else {}
 
-    @field_validator("explanation", "difficulty", mode="before")
+    @field_validator("explanation", "difficulty", "concentration", mode="before")
     @classmethod
     def _coerce_str(cls, v):
         return v if isinstance(v, str) else ""
