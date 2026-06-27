@@ -161,6 +161,7 @@ class SQLiteSessionStore:
                     is_correct INTEGER DEFAULT 0,
                     bookmarked INTEGER DEFAULT 0,
                     followup_session_id TEXT DEFAULT '',
+                    concentration TEXT DEFAULT '',
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL,
                     UNIQUE(session_id, question_id)
@@ -193,6 +194,17 @@ class SQLiteSessionStore:
             }
             if "metadata_json" not in message_columns:
                 conn.execute("ALTER TABLE messages ADD COLUMN metadata_json TEXT DEFAULT '{}'")
+            notebook_columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(notebook_entries)").fetchall()
+            }
+            if "concentration" not in notebook_columns:
+                conn.execute(
+                    "ALTER TABLE notebook_entries ADD COLUMN concentration TEXT DEFAULT ''"
+                )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_notebook_entries_concentration "
+                "ON notebook_entries(concentration, created_at DESC)"
+            )
             conn.commit()
 
     async def _run(self, fn, *args):
@@ -860,11 +872,12 @@ class SQLiteSessionStore:
                         session_id, question_id, question, question_type,
                         options_json, correct_answer, explanation, difficulty,
                         user_answer, is_correct, bookmarked, followup_session_id,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?)
+                        concentration, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?)
                     ON CONFLICT(session_id, question_id) DO UPDATE SET
                         user_answer = excluded.user_answer,
                         is_correct = excluded.is_correct,
+                        concentration = excluded.concentration,
                         updated_at = excluded.updated_at
                     """,
                     (
@@ -878,6 +891,7 @@ class SQLiteSessionStore:
                         item.get("difficulty") or "",
                         item.get("user_answer") or "",
                         1 if item.get("is_correct") else 0,
+                        item.get("concentration") or "",
                         now,
                         now,
                     ),
@@ -906,6 +920,7 @@ class SQLiteSessionStore:
             "is_correct": bool(row["is_correct"]),
             "bookmarked": bool(row["bookmarked"]),
             "followup_session_id": row["followup_session_id"] or "",
+            "concentration": row["concentration"] or "" if "concentration" in row.keys() else "",
             "created_at": float(row["created_at"]),
             "updated_at": float(row["updated_at"]),
         }
@@ -924,7 +939,7 @@ class SQLiteSessionStore:
                 n.question_id, n.question, n.question_type, n.options_json,
                 n.correct_answer, n.explanation, n.difficulty,
                 n.user_answer, n.is_correct, n.bookmarked,
-                n.followup_session_id, n.created_at, n.updated_at
+                n.followup_session_id, n.concentration, n.created_at, n.updated_at
             FROM notebook_entries n
             LEFT JOIN sessions s ON s.id = n.session_id
         """
@@ -1051,6 +1066,109 @@ class SQLiteSessionStore:
 
     async def delete_notebook_entry(self, entry_id: int) -> bool:
         return await self._run(self._delete_notebook_entry_sync, entry_id)
+
+    # ── Progress / grade tracking ───────────────────────────────────
+
+    @staticmethod
+    def _topic_label_sql(column: str = "concentration") -> str:
+        return f"COALESCE(NULLIF(TRIM({column}), ''), 'Uncategorized')"
+
+    def _get_progress_summary_sync(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            row = conn.execute(
+                f"""
+                SELECT
+                    COUNT(*) AS total_attempts,
+                    SUM(is_correct) AS correct_count,
+                    COUNT(DISTINCT {self._topic_label_sql()}) AS topics_tracked,
+                    MAX(created_at) AS last_practiced
+                FROM notebook_entries
+                """
+            ).fetchone()
+        total_attempts = int(row["total_attempts"] or 0)
+        correct_count = int(row["correct_count"] or 0)
+        accuracy_pct = round((correct_count / total_attempts) * 100, 1) if total_attempts else 0.0
+        return {
+            "total_attempts": total_attempts,
+            "correct_count": correct_count,
+            "accuracy_pct": accuracy_pct,
+            "topics_tracked": int(row["topics_tracked"] or 0),
+            "last_practiced": float(row["last_practiced"]) if row["last_practiced"] else None,
+        }
+
+    async def get_progress_summary(self) -> dict[str, Any]:
+        return await self._run(self._get_progress_summary_sync)
+
+    def _list_topic_stats_sync(self, min_attempts: int) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT
+                    {self._topic_label_sql()} AS topic,
+                    COUNT(*) AS attempts,
+                    SUM(is_correct) AS correct_count,
+                    MAX(created_at) AS last_practiced
+                FROM notebook_entries
+                GROUP BY topic
+                ORDER BY last_practiced DESC
+                """
+            ).fetchall()
+        topics = []
+        for r in rows:
+            attempts = int(r["attempts"] or 0)
+            correct_count = int(r["correct_count"] or 0)
+            topics.append(
+                {
+                    "topic": r["topic"],
+                    "attempts": attempts,
+                    "correct_count": correct_count,
+                    "accuracy_pct": round((correct_count / attempts) * 100, 1)
+                    if attempts
+                    else 0.0,
+                    "last_practiced": float(r["last_practiced"]) if r["last_practiced"] else None,
+                    "enough_data": attempts >= min_attempts,
+                }
+            )
+        return topics
+
+    async def list_topic_stats(self, min_attempts: int = 3) -> list[dict[str, Any]]:
+        return await self._run(self._list_topic_stats_sync, min_attempts)
+
+    def _get_topic_trend_sync(self, topic: str, bucket: str) -> list[dict[str, Any]]:
+        date_format = "%Y-%m-%d" if bucket == "day" else "%Y-%m-%d %H:00"
+        topic_label = self._topic_label_sql()
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT
+                    strftime(?, datetime(created_at, 'unixepoch')) AS bucket,
+                    COUNT(*) AS attempts,
+                    SUM(is_correct) AS correct_count
+                FROM notebook_entries
+                WHERE {topic_label} = ?
+                GROUP BY bucket
+                ORDER BY bucket ASC
+                """,
+                (date_format, topic),
+            ).fetchall()
+        points = []
+        for r in rows:
+            attempts = int(r["attempts"] or 0)
+            correct_count = int(r["correct_count"] or 0)
+            points.append(
+                {
+                    "bucket": r["bucket"],
+                    "attempts": attempts,
+                    "correct_count": correct_count,
+                    "accuracy_pct": round((correct_count / attempts) * 100, 1)
+                    if attempts
+                    else 0.0,
+                }
+            )
+        return points
+
+    async def get_topic_trend(self, topic: str, bucket: str = "day") -> list[dict[str, Any]]:
+        return await self._run(self._get_topic_trend_sync, topic, bucket)
 
     # ── Notebook categories ────────────────────────────────────────
 

@@ -5,6 +5,7 @@ import {
   ClipboardList,
   History,
   NotebookPen,
+  TrendingUp,
   Wand2,
   type LucideIcon,
 } from "lucide-react";
@@ -13,6 +14,7 @@ export type SpaceItemKey =
   | "chat_history"
   | "notebooks"
   | "question_bank"
+  | "progress"
   | "skills"
   | "memory";
 
@@ -47,6 +49,13 @@ export const SPACE_ITEMS: SpaceItem[] = [
     label: "Question Bank",
     description: "Review and organize quiz questions across sessions.",
     icon: ClipboardList,
+  },
+  {
+    key: "progress",
+    href: "/space/progress",
+    label: "Progress",
+    description: "Track quiz and flashcard accuracy by topic over time.",
+    icon: TrendingUp,
   },
   {
     key: "skills",

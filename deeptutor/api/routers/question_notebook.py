@@ -34,6 +34,7 @@ class NotebookEntryItem(BaseModel):
     is_correct: bool = False
     bookmarked: bool = False
     followup_session_id: str = ""
+    concentration: str = ""
     created_at: float
     updated_at: float
     categories: list[CategoryItem] | None = None
@@ -79,6 +80,7 @@ class UpsertEntryRequest(BaseModel):
     difficulty: str = ""
     user_answer: str = ""
     is_correct: bool = False
+    concentration: str = ""
 
 
 # ── Entry endpoints ──────────────────────────────────────────────

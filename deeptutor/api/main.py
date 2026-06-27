@@ -208,6 +208,7 @@ from deeptutor.api.routers import (
     memory,
     notebook,
     plugins_api,
+    progress,
     question,
     question_notebook,
     sessions,
@@ -234,6 +235,7 @@ app.include_router(sessions.router, prefix="/api/v1/sessions", tags=["sessions"]
 app.include_router(
     question_notebook.router, prefix="/api/v1/question-notebook", tags=["question-notebook"]
 )
+app.include_router(progress.router, prefix="/api/v1/progress", tags=["progress"])
 app.include_router(settings.router, prefix="/api/v1/settings", tags=["settings"])
 app.include_router(skills.router, prefix="/api/v1/skills", tags=["skills"])
 app.include_router(system.router, prefix="/api/v1/system", tags=["system"])

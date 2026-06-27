@@ -137,7 +137,7 @@ export default function BlockRenderer({
       body = <TimelineBlock block={block} />;
       break;
     case "flash_cards":
-      body = <FlashCardsBlock block={block} />;
+      body = <FlashCardsBlock block={block} bookId={bookId} />;
       break;
     case "deep_dive":
       body = (
